@@ -4,7 +4,7 @@ Cloud Builder for Animal Crossing: New Horizons (01006F8002326000) iOS Host
 Executes on macOS runner in GitHub Actions:
 1. Extracts pre-split shader package (sh_pkg.zip)
 2. Runs patch_nso.py on Update 3.0.3 modules (main, sdk, subsdk0)
-3. Compiles Metal shader libraries via dmsh_build.py (IOSOUT)
+3. Compiles Metal shader libraries via own_compilers.py (IOSOUT)
 4. Invokes dm/ios/tools/build_ipa.sh with DM_COPY_ROMFS=NO
 Outputs lightweight AnimalCrossing_iOS_v3.0.3_host.ipa (~150MB) ready for local assembly.
 """
@@ -65,7 +65,7 @@ def main():
     # 3. Compile Metal Shaders
     msl_ios = work / "ios/dmsh_b"
     msl_ios.mkdir(exist_ok=True, parents=True)
-    log("Compiling iOS Metal Shaders via dmsh_build.py...")
+    log("Compiling iOS Metal Shaders via own_compilers.py...")
     import dmsh_chain
     chain_v = dmsh_chain.version()
     log(f"DMSH Chain Version: {chain_v}")
@@ -73,9 +73,10 @@ def main():
     build_env = dict(os.environ,
                      DM_GAME=game_id,
                      IOSOUT=str(msl_ios),
+                     DM_ALLOW_OTHER_METAL="1",
                      DMSH_TARGETS="ios")
     
-    run([sys.executable, str(REPO / "dm/gfx/tools/dmsh_build.py"), str(sh_pkg_dir), str(work / "sh_cache")],
+    run([sys.executable, str(REPO / "dm/gfx/tools/own_compilers.py"), str(sh_pkg_dir), str(work / "sh_cache")],
         env=build_env)
 
     # 4. Configure iCloud Save Sync in launcher & project
@@ -97,20 +98,32 @@ def main():
     out_ipa = REPO / "AnimalCrossing_iOS_v3.0.3_host.ipa"
     log(f"Building host IPA -> {out_ipa}...")
     
-    # Fake control.nacp & icon if needed
-    data_pkg = work / "data" / "v3.0.3"
-    data_pkg.mkdir(exist_ok=True, parents=True)
-    if (REPO / "build_inputs/control.nacp").exists():
-        shutil.copyfile(REPO / "build_inputs/control.nacp", data_pkg / "control.nacp")
-    if (REPO / "build_inputs/icon.jpg").exists():
-        shutil.copyfile(REPO / "build_inputs/icon.jpg", data_pkg / "icon.jpg")
+    # Setup dummy RomFS with marker for validation
+    dummy_romfs = work / "dummy_romfs"
+    (dummy_romfs / "Movie").mkdir(parents=True, exist_ok=True)
+    (dummy_romfs / "Movie/OpeningMovie.webm").write_bytes(b"DUMMY_WEBM")
+
+    nacp_src = REPO / "build_inputs/control.nacp"
+    icon_src = REPO / "build_inputs/icon.jpg"
+    if nacp_src.exists():
+        shutil.copyfile(nacp_src, dummy_romfs / "control.nacp")
+        (work / "data/v0").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(nacp_src, work / "data/v0/control.nacp")
+        (work / "data/v2228224").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(nacp_src, work / "data/v2228224/control.nacp")
+    if icon_src.exists():
+        shutil.copyfile(icon_src, dummy_romfs / "icon.jpg")
 
     ipa_env = dict(os.environ,
                    GAME=game_id,
                    W=str(work),
                    PATCHED=str(patched_dir),
                    MSL_IOS=str(msl_ios),
-                   CONTROL=str(data_pkg / "control.nacp"),
+                   ROMFS=str(dummy_romfs),
+                   CONTROL=str(dummy_romfs / "control.nacp"),
+                   DM_ICON=str(icon_src) if icon_src.exists() else "",
+                   DM_DISPLAY_NAME="集合啦！动物森友会",
+                   DM_APP_VERSION="3.0.3",
                    DM_COPY_ROMFS="NO",
                    DM_SAVE_SYNC="icloud")
     
