@@ -46,6 +46,17 @@ def main():
                     p.chmod(p.stat().st_mode | 0o755)
                 except Exception:
                     pass
+
+    # Ensure shader_facts.tsv is in the profile directory
+    game_dir = REPO / "dm/games" / game_id
+    facts_target = game_dir / "shader_facts.tsv"
+    if not facts_target.exists():
+        if (REPO / "build_inputs/shader_facts.tsv").exists():
+            log(f"Copying shader_facts.tsv from build_inputs -> {facts_target}...")
+            shutil.copyfile(REPO / "build_inputs/shader_facts.tsv", facts_target)
+        else:
+            log(f"Writing default shader_facts.tsv -> {facts_target}...")
+            facts_target.write_text("# Answer table for translation queries\n", encoding="utf-8")
     
     # 1. Unzip shader package
     sh_pkg_zip = REPO / "build_inputs/sh_pkg.zip"
