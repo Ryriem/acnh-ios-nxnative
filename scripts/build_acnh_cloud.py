@@ -35,6 +35,17 @@ def main():
     game_id = "01006F8002326000"
     work = REPO / "build_cloud"
     work.mkdir(exist_ok=True, parents=True)
+
+    # 0. Ensure all tools and scripts are executable on macOS
+    log("Ensuring binaries and scripts have execute permissions...")
+    for root, dirs, files in os.walk(REPO / "dm"):
+        for f in files:
+            p = Path(root) / f
+            if f in ["dmsh_xlate", "spirv-cross"] or f.endswith(".sh"):
+                try:
+                    p.chmod(p.stat().st_mode | 0o755)
+                except Exception:
+                    pass
     
     # 1. Unzip shader package
     sh_pkg_zip = REPO / "build_inputs/sh_pkg.zip"
