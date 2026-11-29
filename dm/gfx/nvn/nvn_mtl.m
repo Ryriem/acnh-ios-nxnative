@@ -23534,6 +23534,21 @@ static id<MTLRenderPipelineState> dlss_alpha_pso(MTLPixelFormat pf) {
     return ps;
 }
 
+@protocol MTL4FXTemporalScalerCompat <NSObject>
+@optional
+@property (readonly, nonatomic) MTLTextureUsage reactiveMaskTextureUsage;
+@property (readwrite, nonatomic) NSUInteger colorContentOffsetX;
+@property (readwrite, nonatomic) NSUInteger colorContentOffsetY;
+@property (readwrite, nonatomic) NSUInteger depthContentOffsetX;
+@property (readwrite, nonatomic) NSUInteger depthContentOffsetY;
+@property (readwrite, nonatomic) NSUInteger motionContentOffsetX;
+@property (readwrite, nonatomic) NSUInteger motionContentOffsetY;
+@property (readwrite, nonatomic) NSUInteger reactiveMaskContentOffsetX;
+@property (readwrite, nonatomic) NSUInteger reactiveMaskContentOffsetY;
+@property (readwrite, nonatomic) NSUInteger outputOffsetX;
+@property (readwrite, nonatomic) NSUInteger outputOffsetY;
+@end
+
 // One scaler per network and input box, not one per network: a game with dynamic resolution renders into textures of a few sizes and steps between them every few
 // seconds, and each synchronous build stalls the replay about 80 ms (Xenoblade Chronicles DE, 0400FF500E34A001: 1280x720 to 960x540, 191 builds and 190 frames of
 // about 88 ms in 5 minutes of play). A kept scaler that becomes the network's current one again starts with a reset, as a new one does: its history is from another size.
@@ -23678,7 +23693,7 @@ static int dlss_stage_inputs(dlss_scaler *e, p_dlss *a, __strong id<MTLTexture> 
     id<MTL4FXTemporalScaler> sc = e->sc;
     MTLTextureUsage mask_usage = 0;
     if (e->mask) {
-        if (@available(macOS 27.0, iOS 27.0, *)) mask_usage = sc.reactiveMaskTextureUsage;
+        if (@available(macOS 27.0, iOS 27.0, *)) mask_usage = ((id<MTL4FXTemporalScalerCompat>)sc).reactiveMaskTextureUsage;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
         else mask_usage = sc.reactiveTextureUsage;
@@ -23872,7 +23887,7 @@ static void dlss_eval(const p_dlss *c) {
     if (!e->mask) bias = nil;
     if (bias) {
         MTLTextureUsage u;
-        if (@available(macOS 27.0, iOS 27.0, *)) u = sc.reactiveMaskTextureUsage;
+        if (@available(macOS 27.0, iOS 27.0, *)) u = ((id<MTL4FXTemporalScalerCompat>)sc).reactiveMaskTextureUsage;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"   // the name before 27, and the only one those systems have
         else u = sc.reactiveTextureUsage;
@@ -23912,11 +23927,12 @@ static void dlss_eval(const p_dlss *c) {
         sc.colorTexture = col; sc.depthTexture = dep; sc.motionTexture = mot; sc.outputTexture = out; sc.exposureTexture = expo; sc.reactiveMaskTexture = bias;
         sc.inputContentWidth = iw; sc.inputContentHeight = ih;
         if (@available(macOS 27.0, iOS 27.0, *)) {   // the rectangles' corners: all at the origin on the game seen, so an older system loses nothing there
-            sc.colorContentOffsetX = (NSUInteger)a.base[DLSS_COLOR][0]; sc.colorContentOffsetY = (NSUInteger)a.base[DLSS_COLOR][1];
-            sc.depthContentOffsetX = (NSUInteger)a.base[DLSS_DEPTH][0]; sc.depthContentOffsetY = (NSUInteger)a.base[DLSS_DEPTH][1];
-            sc.motionContentOffsetX = (NSUInteger)a.base[DLSS_MOTION][0]; sc.motionContentOffsetY = (NSUInteger)a.base[DLSS_MOTION][1];
-            if (bias) { sc.reactiveMaskContentOffsetX = (NSUInteger)a.base[DLSS_BIAS][0]; sc.reactiveMaskContentOffsetY = (NSUInteger)a.base[DLSS_BIAS][1]; }
-            sc.outputOffsetX = (NSUInteger)a.base[DLSS_OUTPUT][0]; sc.outputOffsetY = (NSUInteger)a.base[DLSS_OUTPUT][1];
+            id<MTL4FXTemporalScalerCompat> sc_c = (id<MTL4FXTemporalScalerCompat>)sc;
+            sc_c.colorContentOffsetX = (NSUInteger)a.base[DLSS_COLOR][0]; sc_c.colorContentOffsetY = (NSUInteger)a.base[DLSS_COLOR][1];
+            sc_c.depthContentOffsetX = (NSUInteger)a.base[DLSS_DEPTH][0]; sc_c.depthContentOffsetY = (NSUInteger)a.base[DLSS_DEPTH][1];
+            sc_c.motionContentOffsetX = (NSUInteger)a.base[DLSS_MOTION][0]; sc_c.motionContentOffsetY = (NSUInteger)a.base[DLSS_MOTION][1];
+            if (bias) { sc_c.reactiveMaskContentOffsetX = (NSUInteger)a.base[DLSS_BIAS][0]; sc_c.reactiveMaskContentOffsetY = (NSUInteger)a.base[DLSS_BIAS][1]; }
+            sc_c.outputOffsetX = (NSUInteger)a.base[DLSS_OUTPUT][0]; sc_c.outputOffsetY = (NSUInteger)a.base[DLSS_OUTPUT][1];
         }
         sc.motionVectorScaleX = a.mv[0]; sc.motionVectorScaleY = a.mv[1];
         sc.jitterOffsetX = a.jitter[0]; sc.jitterOffsetY = a.jitter[1];
