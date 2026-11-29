@@ -2,109 +2,38 @@ name: Build Animal Crossing iOS IPA (NXNative)
 
 on:
   workflow_dispatch:
-    inputs:
-      base_nsp_url:
-        description: 'Direct download URL for Base Game NSP (Optional if using repo data)'
-        required: false
-        default: ''
-      update_nsp_url:
-        description: 'Direct download URL for Update 3.0.3 NSP (Optional)'
-        required: false
-        default: ''
-      dlc_nsp_url:
-        description: 'Direct download URL for DLC NSP (Optional)'
-        required: false
-        default: ''
-      romfs_mode:
-        description: 'RomFS Packaging Mode (bundle = all-in-one IPA; separate = lightweight host-only IPA)'
-        required: true
-        type: choice
-        options:
-          - bundle
-          - separate
-        default: bundle
 
 jobs:
   build-ios:
     runs-on: macos-14
-    timeout-minutes: 180
+    timeout-minutes: 120
 
     steps:
       - name: Checkout NXNative Repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Setup Homebrew & Build Dependencies
         run: |
-          brew install xcodegen zstd glslang aria2
+          brew install xcodegen zstd glslang
           python3 -m pip install --upgrade pip
-          python3 -m pip install lz4 "capstone>=5,<6" fonttools nsz zbic "backports.zstd; python_version < '3.14'" pillow
+          python3 -m pip install lz4 "capstone>=5,<6" fonttools "backports.zstd; python_version < '3.14'" pillow
 
       - name: Configure Switch Keys
         run: |
           mkdir -p "$HOME/.switch"
           if [ -n "${{ secrets.PROD_KEYS }}" ]; then
             echo "${{ secrets.PROD_KEYS }}" > "$HOME/.switch/prod.keys"
-          elif [ -f "keys/prod.keys" ]; then
-            cp "keys/prod.keys" "$HOME/.switch/prod.keys"
-          else
-            echo "::error::No prod.keys found! Please set PROD_KEYS secret in GitHub Repository Settings."
-            exit 1
           fi
 
-      - name: Configure iCloud Storage Priority & Entitlements
+      - name: Run Cloud Builder (Rewrite, Shaders, Host IPA)
         run: |
-          # Ensure Info.plist template enables iOS Files sharing and documents in place
-          sed -i '' 's/UIFileSharingEnabled: false/UIFileSharingEnabled: true/g' dm/ios/project.yml || true
-          
-          # Inject default DM_SAVE_SYNC=icloud into front_ios.m / launcher settings
-          echo "Configuring iCloud Save Sync default..."
-          python3 -c "
-          p = 'dm/ios/Sources/front_ios.m'
-          with open(p, 'r') as f: s = f.read()
-          s = s.replace('dm_cloud_saves_env();', 'setenv(\"DM_SAVE_SYNC\", \"icloud\", 0);\ndm_cloud_saves_env();')
-          with open(p, 'w') as f: f.write(s)
-          "
+          python3 scripts/build_acnh_cloud.py
 
-      - name: Download Game NSPs (if URLs provided)
-        run: |
-          mkdir -p nsp_input
-          if [ -n "${{ inputs.base_nsp_url }}" ]; then
-            echo "Downloading Base NSP..."
-            aria2c -x 16 -s 16 -d nsp_input -o base.nsp "${{ inputs.base_nsp_url }}"
-          fi
-          if [ -n "${{ inputs.update_nsp_url }}" ]; then
-            echo "Downloading Update NSP..."
-            aria2c -x 16 -s 16 -d nsp_input -o update.nsp "${{ inputs.update_nsp_url }}"
-          fi
-          if [ -n "${{ inputs.dlc_nsp_url }}" ]; then
-            echo "Downloading DLC NSP..."
-            aria2c -x 16 -s 16 -d nsp_input -o dlc.nsp "${{ inputs.dlc_nsp_url }}"
-          fi
-
-      - name: Run NXNative Build Pipeline
-        run: |
-          NSP_SRC="nsp_input"
-          if [ -d "game_data" ]; then
-            NSP_SRC="game_data"
-          fi
-          
-          echo "Starting IPA build with ROMFS mode: ${{ inputs.romfs_mode }}..."
-          python3 scripts/build_ipa_from_nsp.py "$NSP_SRC" \
-            -k "$HOME/.switch/prod.keys" \
-            --title-id "01006F8002326000" \
-            --platform ios \
-            --romfs "${{ inputs.romfs_mode }}" \
-            --language "zh-Hans" \
-            --show-fps
-
-      - name: Upload Output IPA Artifact
+      - name: Upload Host IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AnimalCrossing_iOS_v3.0.3_IPA
+          name: AnimalCrossing_iOS_v3.0.3_Host_IPA
           path: |
-            *.ipa
-            *build/ipa/*.ipa
-            *.idx
+            AnimalCrossing_iOS_v3.0.3_host.ipa
+            AnimalCrossing_iOS_v3.0.3_host.ipa.idx
           retention-days: 14
