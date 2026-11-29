@@ -15,8 +15,8 @@ jobs:
       - name: Setup Homebrew & Build Dependencies
         run: |
           brew install xcodegen zstd glslang
-          python3 -m pip install --upgrade pip
-          python3 -m pip install lz4 "capstone>=5,<6" fonttools "backports.zstd; python_version < '3.14'" pillow
+          python3 -m pip install --break-system-packages --upgrade pip
+          python3 -m pip install --break-system-packages lz4 "capstone>=5,<6" fonttools "backports.zstd; python_version < '3.14'" pillow
 
       - name: Configure Switch Keys
         run: |
