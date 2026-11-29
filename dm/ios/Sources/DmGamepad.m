@@ -89,6 +89,11 @@ static void motion_start(void) {
 // inner display) Core Motion falls back to the hardware frame without saying so, and the samples are then taken as the view's frame
 static _Atomic int g_iface_orient = 3;      // UIInterfaceOrientation, updated on layout
 static BOOL g_motion_body;                  // samples in the body's frame (iOS 27+)
+
+@interface CMMotionManager (DmBodyCompat)
+@property (nonatomic, strong) UIView *deviceMotionBody;
+@end
+
 static void phone_motion_start(UIView *body) {
     const char *e = getenv("DM_MOTION");
     if (e && !atoi(e)) { LOG("front end: motion is off (DM_MOTION=0), the phone's gyro is not used"); return; }
